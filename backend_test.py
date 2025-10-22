@@ -220,14 +220,14 @@ class FAQAPITester:
                 
             if response.status_code == 400:
                 data = response.json()
-                if "Cannot delete FAQ with sub-questions" in data.get("error", ""):
+                if "Cannot delete FAQ with sub-questions" in data.get("error", "") and data.get("hasChildren"):
                     self.log(f"✅ Delete FAQ with children correctly failed - Error: {data['error']}")
                     return True
                 else:
                     self.log(f"❌ Delete FAQ with children - Wrong error message: {data}", "ERROR")
                     return False
             else:
-                self.log(f"❌ Delete FAQ with children should have failed but got status: {response.status_code}", "ERROR")
+                self.log(f"❌ Delete FAQ with children should have failed but got status: {response.status_code}, Response: {response.text}", "ERROR")
                 return False
                 
         except Exception as e:
