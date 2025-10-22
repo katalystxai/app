@@ -1,104 +1,161 @@
-import { MongoClient } from 'mongodb'
-import { v4 as uuidv4 } from 'uuid'
-import { NextResponse } from 'next/server'
+import { MongoClient } from 'mongodb';
+import { NextResponse } from 'next/server';
+import { v4 as uuidv4 } from 'uuid';
 
-// MongoDB connection
-let client
-let db
+const client = new MongoClient(process.env.MONGO_URL);
+let db;
 
-async function connectToMongo() {
-  if (!client) {
-    client = new MongoClient(process.env.MONGO_URL)
-    await client.connect()
-    db = client.db(process.env.DB_NAME)
+async function connectDB() {
+  if (!db) {
+    await client.connect();
+    db = client.db('faqapp');
   }
-  return db
+  return db;
 }
 
-// Helper function to handle CORS
-function handleCORS(response) {
-  response.headers.set('Access-Control-Allow-Origin', process.env.CORS_ORIGINS || '*')
-  response.headers.set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS')
-  response.headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization')
-  response.headers.set('Access-Control-Allow-Credentials', 'true')
-  return response
-}
-
-// OPTIONS handler for CORS
-export async function OPTIONS() {
-  return handleCORS(new NextResponse(null, { status: 200 }))
-}
-
-// Route handler function
-async function handleRoute(request, { params }) {
-  const { path = [] } = params
-  const route = `/${path.join('/')}`
-  const method = request.method
-
+export async function GET(request) {
   try {
-    const db = await connectToMongo()
+    const url = new URL(request.url);
+    const path = url.pathname.replace('/api/', '');
 
-    // Root endpoint - GET /api/root (since /api/ is not accessible with catch-all)
-    if (route === '/root' && method === 'GET') {
-      return handleCORS(NextResponse.json({ message: "Hello World" }))
-    }
-    // Root endpoint - GET /api/root (since /api/ is not accessible with catch-all)
-    if (route === '/' && method === 'GET') {
-      return handleCORS(NextResponse.json({ message: "Hello World" }))
-    }
-
-    // Status endpoints - POST /api/status
-    if (route === '/status' && method === 'POST') {
-      const body = await request.json()
+    if (path === 'faqs') {
+      const db = await connectDB();
+      const faqs = await db.collection('faqs').find({}).sort({ order: 1 }).toArray();
       
-      if (!body.client_name) {
-        return handleCORS(NextResponse.json(
-          { error: "client_name is required" }, 
-          { status: 400 }
-        ))
-      }
-
-      const statusObj = {
-        id: uuidv4(),
-        client_name: body.client_name,
-        timestamp: new Date()
-      }
-
-      await db.collection('status_checks').insertOne(statusObj)
-      return handleCORS(NextResponse.json(statusObj))
-    }
-
-    // Status endpoints - GET /api/status
-    if (route === '/status' && method === 'GET') {
-      const statusChecks = await db.collection('status_checks')
-        .find({})
-        .limit(1000)
-        .toArray()
-
-      // Remove MongoDB's _id field from response
-      const cleanedStatusChecks = statusChecks.map(({ _id, ...rest }) => rest)
+      // Remove MongoDB _id field
+      const cleanFaqs = faqs.map(({ _id, ...faq }) => faq);
       
-      return handleCORS(NextResponse.json(cleanedStatusChecks))
+      return NextResponse.json({ success: true, faqs: cleanFaqs });
     }
 
-    // Route not found
-    return handleCORS(NextResponse.json(
-      { error: `Route ${route} not found` }, 
-      { status: 404 }
-    ))
-
+    return NextResponse.json({ error: 'Not found' }, { status: 404 });
   } catch (error) {
-    console.error('API Error:', error)
-    return handleCORS(NextResponse.json(
-      { error: "Internal server error" }, 
-      { status: 500 }
-    ))
+    console.error('GET Error:', error);
+    return NextResponse.json({ error: error.message }, { status: 500 });
   }
 }
 
-// Export all HTTP methods
-export const GET = handleRoute
-export const POST = handleRoute
-export const PUT = handleRoute
-export const DELETE = handleRoute
-export const PATCH = handleRoute
+export async function POST(request) {
+  try {
+    const url = new URL(request.url);
+    const path = url.pathname.replace('/api/', '');
+
+    if (path === 'faqs') {
+      const body = await request.json();
+      const { question, answer, parentId = null } = body;
+
+      if (!question || !answer) {
+        return NextResponse.json({ error: 'Question and answer are required' }, { status: 400 });
+      }
+
+      const db = await connectDB();
+      
+      // Get max order for this level
+      const maxOrderFaq = await db.collection('faqs')
+        .find({ parentId })
+        .sort({ order: -1 })
+        .limit(1)
+        .toArray();
+      
+      const order = maxOrderFaq.length > 0 ? maxOrderFaq[0].order + 1 : 0;
+
+      const newFaq = {
+        id: uuidv4(),
+        question,
+        answer,
+        parentId,
+        order,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+
+      await db.collection('faqs').insertOne(newFaq);
+      
+      const { _id, ...cleanFaq } = newFaq;
+      return NextResponse.json({ success: true, faq: cleanFaq });
+    }
+
+    return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  } catch (error) {
+    console.error('POST Error:', error);
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}
+
+export async function PUT(request) {
+  try {
+    const url = new URL(request.url);
+    const path = url.pathname.replace('/api/', '');
+
+    if (path.startsWith('faqs/')) {
+      const id = path.replace('faqs/', '');
+      const body = await request.json();
+      const { question, answer } = body;
+
+      if (!question || !answer) {
+        return NextResponse.json({ error: 'Question and answer are required' }, { status: 400 });
+      }
+
+      const db = await connectDB();
+      const result = await db.collection('faqs').updateOne(
+        { id },
+        { 
+          $set: { 
+            question, 
+            answer,
+            updatedAt: new Date().toISOString()
+          } 
+        }
+      );
+
+      if (result.matchedCount === 0) {
+        return NextResponse.json({ error: 'FAQ not found' }, { status: 404 });
+      }
+
+      return NextResponse.json({ success: true });
+    }
+
+    return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  } catch (error) {
+    console.error('PUT Error:', error);
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}
+
+export async function DELETE(request) {
+  try {
+    const url = new URL(request.url);
+    const path = url.pathname.replace('/api/', '');
+
+    if (path.startsWith('faqs/')) {
+      const id = path.replace('faqs/', '');
+      const db = await connectDB();
+      
+      // Check if FAQ has children
+      const children = await db.collection('faqs').find({ parentId: id }).toArray();
+      if (children.length > 0) {
+        return NextResponse.json({ 
+          error: 'Cannot delete FAQ with sub-questions. Delete sub-questions first.',
+          hasChildren: true 
+        }, { status: 400 });
+      }
+
+      const result = await db.collection('faqs').deleteOne({ id });
+
+      if (result.deletedCount === 0) {
+        return NextResponse.json({ error: 'FAQ not found' }, { status: 404 });
+      }
+
+      return NextResponse.json({ success: true });
+    }
+
+    return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  } catch (error) {
+    console.error('DELETE Error:', error);
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+}
+
+export async function PATCH(request) {
+  return PUT(request);
+}
