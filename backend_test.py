@@ -271,9 +271,14 @@ class FAQAPITester:
             response = self.make_request("POST", "faqs", invalid_data)
             
             if response and response.status_code == 400:
-                self.log("✅ Validation correctly rejected missing question")
+                data = response.json()
+                if "Question and answer are required" in data.get("error", ""):
+                    self.log("✅ Validation correctly rejected missing question")
+                else:
+                    self.log(f"❌ Wrong validation message for missing question: {data}", "ERROR")
+                    return False
             else:
-                self.log("❌ Validation should have rejected missing question", "ERROR")
+                self.log(f"❌ Validation should have rejected missing question - Status: {response.status_code if response else 'No response'}", "ERROR")
                 return False
                 
             # Test missing answer
@@ -281,10 +286,15 @@ class FAQAPITester:
             response = self.make_request("POST", "faqs", invalid_data)
             
             if response and response.status_code == 400:
-                self.log("✅ Validation correctly rejected missing answer")
-                return True
+                data = response.json()
+                if "Question and answer are required" in data.get("error", ""):
+                    self.log("✅ Validation correctly rejected missing answer")
+                    return True
+                else:
+                    self.log(f"❌ Wrong validation message for missing answer: {data}", "ERROR")
+                    return False
             else:
-                self.log("❌ Validation should have rejected missing answer", "ERROR")
+                self.log(f"❌ Validation should have rejected missing answer - Status: {response.status_code if response else 'No response'}", "ERROR")
                 return False
                 
         except Exception as e:
