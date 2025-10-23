@@ -2,23 +2,119 @@ import { NextResponse } from 'next/server';
 import { supabase } from '../../../lib/supabase.js';
 import { v4 as uuidv4 } from 'uuid';
 
+// Helper function to build hierarchical tree structure
+function buildTree(nodes) {
+  const nodeMap = new Map();
+  const roots = [];
+
+  // First pass: create map of all nodes
+  nodes.forEach(node => {
+    nodeMap.set(node.id, { ...node, children: [] });
+  });
+
+  // Second pass: build parent-child relationships
+  nodes.forEach(node => {
+    if (node.parent_id === null) {
+      roots.push(nodeMap.get(node.id));
+    } else {
+      const parent = nodeMap.get(node.parent_id);
+      if (parent) {
+        parent.children.push(nodeMap.get(node.id));
+      }
+    }
+  });
+
+  return roots;
+}
+
+// Helper function to get all descendant IDs (for cascade delete verification)
+async function getDescendantIds(nodeId) {
+  const descendants = [];
+  
+  const { data: children } = await supabase
+    .from('faq_nodes')
+    .select('id')
+    .eq('parent_id', nodeId);
+  
+  if (children && children.length > 0) {
+    for (const child of children) {
+      descendants.push(child.id);
+      const childDescendants = await getDescendantIds(child.id);
+      descendants.push(...childDescendants);
+    }
+  }
+  
+  return descendants;
+}
+
 export async function GET(request) {
   try {
     const url = new URL(request.url);
     const path = url.pathname.replace('/api/', '');
 
-    if (path === 'faqs') {
-      const { data: faqs, error } = await supabase
-        .from('faqs')
+    // GET /api/faq-nodes?client_id=xxx&tree=true
+    if (path === 'faq-nodes') {
+      const clientId = url.searchParams.get('client_id');
+      const asTree = url.searchParams.get('tree') === 'true';
+
+      if (!clientId) {
+        return NextResponse.json({ error: 'client_id is required' }, { status: 400 });
+      }
+
+      let query = supabase
+        .from('faq_nodes')
         .select('*')
-        .order('order', { ascending: true });
-      
+        .eq('client_id', clientId)
+        .order('depth', { ascending: true })
+        .order('created_at', { ascending: true });
+
+      const { data: nodes, error } = await query;
+
       if (error) {
         console.error('Supabase GET error:', error);
         return NextResponse.json({ error: error.message }, { status: 500 });
       }
+
+      // If tree structure requested, build hierarchy
+      const result = asTree ? buildTree(nodes || []) : (nodes || []);
+
+      return NextResponse.json({ 
+        success: true, 
+        nodes: result,
+        count: nodes?.length || 0,
+        asTree
+      });
+    }
+
+    // GET /api/faq-nodes/:id - Get single node
+    if (path.startsWith('faq-nodes/')) {
+      const id = path.replace('faq-nodes/', '');
       
-      return NextResponse.json({ success: true, faqs: faqs || [] });
+      const { data: node, error } = await supabase
+        .from('faq_nodes')
+        .select('*')
+        .eq('id', id)
+        .maybeSingle();
+
+      if (error) {
+        return NextResponse.json({ error: error.message }, { status: 500 });
+      }
+
+      if (!node) {
+        return NextResponse.json({ error: 'Node not found' }, { status: 404 });
+      }
+
+      // Get children count
+      const { data: children } = await supabase
+        .from('faq_nodes')
+        .select('id')
+        .eq('parent_id', id);
+
+      return NextResponse.json({ 
+        success: true, 
+        node,
+        childrenCount: children?.length || 0
+      });
     }
 
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
@@ -33,52 +129,60 @@ export async function POST(request) {
     const url = new URL(request.url);
     const path = url.pathname.replace('/api/', '');
 
-    if (path === 'faqs') {
+    // POST /api/faq-nodes - Create new node
+    if (path === 'faq-nodes') {
       const body = await request.json();
-      const { question, answer, parentId = null } = body;
+      const { client_id, question, answer, parent_id = null, tags = [], metadata = {} } = body;
 
-      if (!question || !answer) {
-        return NextResponse.json({ error: 'Question and answer are required' }, { status: 400 });
+      if (!client_id) {
+        return NextResponse.json({ error: 'client_id is required' }, { status: 400 });
       }
 
-      // Get max order for this level
-      const { data: maxOrderFaq, error: maxOrderError } = await supabase
-        .from('faqs')
-        .select('order')
-        .eq('parentId', parentId)
-        .order('order', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      
-      if (maxOrderError && maxOrderError.code !== 'PGRST116') {
-        console.error('Error getting max order:', maxOrderError);
-        return NextResponse.json({ error: maxOrderError.message }, { status: 500 });
+      if (!question) {
+        return NextResponse.json({ error: 'question is required' }, { status: 400 });
       }
-      
-      const order = maxOrderFaq ? maxOrderFaq.order + 1 : 0;
 
-      const newFaq = {
+      // Calculate depth
+      let depth = 0;
+      if (parent_id) {
+        const { data: parent } = await supabase
+          .from('faq_nodes')
+          .select('depth')
+          .eq('id', parent_id)
+          .maybeSingle();
+
+        if (!parent) {
+          return NextResponse.json({ error: 'Parent node not found' }, { status: 404 });
+        }
+
+        depth = parent.depth + 1;
+      }
+
+      const newNode = {
         id: uuidv4(),
+        client_id,
         question,
-        answer,
-        parentId,
-        order,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString()
+        answer: answer || null,
+        parent_id: parent_id || null,
+        depth,
+        tags: tags || [],
+        metadata: metadata || {},
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString()
       };
 
       const { data, error } = await supabase
-        .from('faqs')
-        .insert([newFaq])
+        .from('faq_nodes')
+        .insert([newNode])
         .select()
         .single();
-      
+
       if (error) {
         console.error('Supabase INSERT error:', error);
         return NextResponse.json({ error: error.message }, { status: 500 });
       }
 
-      return NextResponse.json({ success: true, faq: data });
+      return NextResponse.json({ success: true, node: data }, { status: 201 });
     }
 
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
@@ -93,22 +197,24 @@ export async function PUT(request) {
     const url = new URL(request.url);
     const path = url.pathname.replace('/api/', '');
 
-    if (path.startsWith('faqs/')) {
-      const id = path.replace('faqs/', '');
+    // PUT /api/faq-nodes/:id - Update node
+    if (path.startsWith('faq-nodes/')) {
+      const id = path.replace('faq-nodes/', '');
       const body = await request.json();
-      const { question, answer } = body;
+      const { question, answer, tags, metadata } = body;
 
-      if (!question || !answer) {
-        return NextResponse.json({ error: 'Question and answer are required' }, { status: 400 });
-      }
+      const updateData = {
+        updated_at: new Date().toISOString()
+      };
+
+      if (question !== undefined) updateData.question = question;
+      if (answer !== undefined) updateData.answer = answer;
+      if (tags !== undefined) updateData.tags = tags;
+      if (metadata !== undefined) updateData.metadata = metadata;
 
       const { data, error } = await supabase
-        .from('faqs')
-        .update({ 
-          question, 
-          answer,
-          updatedAt: new Date().toISOString()
-        })
+        .from('faq_nodes')
+        .update(updateData)
         .eq('id', id)
         .select()
         .maybeSingle();
@@ -119,10 +225,10 @@ export async function PUT(request) {
       }
 
       if (!data) {
-        return NextResponse.json({ error: 'FAQ not found' }, { status: 404 });
+        return NextResponse.json({ error: 'Node not found' }, { status: 404 });
       }
 
-      return NextResponse.json({ success: true });
+      return NextResponse.json({ success: true, node: data });
     }
 
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
@@ -137,29 +243,24 @@ export async function DELETE(request) {
     const url = new URL(request.url);
     const path = url.pathname.replace('/api/', '');
 
-    if (path.startsWith('faqs/')) {
-      const id = path.replace('faqs/', '');
-      
-      // Check if FAQ has children
-      const { data: children, error: childrenError } = await supabase
-        .from('faqs')
-        .select('id')
-        .eq('parentId', id);
-      
-      if (childrenError) {
-        console.error('Error checking children:', childrenError);
-        return NextResponse.json({ error: childrenError.message }, { status: 500 });
-      }
-      
-      if (children && children.length > 0) {
-        return NextResponse.json({ 
-          error: 'Cannot delete FAQ with sub-questions. Delete sub-questions first.',
-          hasChildren: true 
-        }, { status: 400 });
-      }
+    // DELETE /api/faq-nodes/:id - Delete node and all descendants
+    if (path.startsWith('faq-nodes/')) {
+      const id = path.replace('faq-nodes/', '');
 
+      // Check if node has children
+      const { data: children } = await supabase
+        .from('faq_nodes')
+        .select('id')
+        .eq('parent_id', id);
+
+      const hasChildren = children && children.length > 0;
+
+      // Get all descendant IDs for reporting
+      const descendantIds = hasChildren ? await getDescendantIds(id) : [];
+
+      // Delete node (cascade will handle children due to ON DELETE CASCADE)
       const { error } = await supabase
-        .from('faqs')
+        .from('faq_nodes')
         .delete()
         .eq('id', id);
 
@@ -168,7 +269,12 @@ export async function DELETE(request) {
         return NextResponse.json({ error: error.message }, { status: 500 });
       }
 
-      return NextResponse.json({ success: true });
+      return NextResponse.json({ 
+        success: true,
+        deletedNodeId: id,
+        cascadeDeleted: descendantIds,
+        cascadeCount: descendantIds.length
+      });
     }
 
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
