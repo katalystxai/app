@@ -95,6 +95,7 @@ export default function FAQApp() {
   const handleEditFaq = async () => {
     try {
       setError('');
+      setSuccessMessage('');
       const response = await fetch(`/api/faqs/${currentFaq.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -109,6 +110,9 @@ export default function FAQApp() {
         await fetchFaqs();
         setIsEditDialogOpen(false);
         setCurrentFaq(null);
+        setSuccessMessage('FAQ updated successfully!');
+        // Clear success message after 3 seconds
+        setTimeout(() => setSuccessMessage(''), 3000);
       } else {
         setError(data.error || 'Failed to update FAQ');
       }
