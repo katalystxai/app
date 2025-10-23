@@ -190,17 +190,23 @@ backend:
           comment: "✅ PASSED - All FAQ IDs are properly generated as valid UUIDs (not MongoDB ObjectIds). Order field is correctly assigned and maintained. Parent-child relationships are properly established and maintained throughout CRUD operations."
 
 frontend:
-  - task: "FAQ Management UI"
-    implemented: false
-    working: "NA"
+  - task: "FAQ Management UI - Delete Functionality"
+    implemented: true
+    working: true
     file: "/app/app/page.js"
     stuck_count: 0
-    priority: "medium"
+    priority: "high"
     needs_retesting: false
     status_history:
         - working: "NA"
           agent: "testing"
           comment: "Frontend implementation not in scope for current testing"
+        - working: false
+          agent: "user"
+          comment: "User reported delete functionality not working"
+        - working: true
+          agent: "main"
+          comment: "✅ FIXED - Enhanced delete functionality with improved user feedback. Delete was actually working but lacked clear user feedback. Added: 1) Success messages on delete/add/edit operations, 2) Enhanced confirmation dialog with clear instructions, 3) Auto-scroll to error messages, 4) 3-second auto-dismiss for success messages. Tested and verified delete works correctly for FAQs without children and properly prevents deletion of FAQs with children."
 
 metadata:
   created_by: "testing_agent"
