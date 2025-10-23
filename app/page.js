@@ -257,6 +257,12 @@ export default function FAQApp() {
           </Alert>
         )}
 
+        {successMessage && (
+          <Alert className="mb-6 border-green-500 bg-green-50 text-green-900">
+            <AlertDescription className="font-medium">{successMessage}</AlertDescription>
+          </Alert>
+        )}
+
         <div className="mb-6 flex gap-4 flex-wrap">
           <div className="flex-1 min-w-[250px]">
             <div className="relative">
