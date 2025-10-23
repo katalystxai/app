@@ -122,8 +122,6 @@ export default function FAQApp() {
   };
 
   const handleDeleteFaq = async (id) => {
-    console.log('handleDeleteFaq called with id:', id);
-    
     // Clear previous messages
     setError('');
     setSuccessMessage('');
@@ -135,8 +133,6 @@ export default function FAQApp() {
       'Please delete all sub-questions first.\n\n' +
       'Click OK to delete or Cancel to keep it.'
     );
-    
-    console.log('User confirmed:', confirmDelete);
     
     if (!confirmDelete) return;
     
