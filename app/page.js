@@ -116,17 +116,24 @@ export default function FAQApp() {
     
     try {
       setError('');
+      console.log('Deleting FAQ with ID:', id);
       const response = await fetch(`/api/faqs/${id}`, {
         method: 'DELETE'
       });
+      console.log('Delete response status:', response.status);
       const data = await response.json();
+      console.log('Delete response data:', data);
       
       if (data.success) {
+        console.log('Delete successful, refetching FAQs...');
         await fetchFaqs();
+        console.log('FAQs refetched');
       } else {
+        console.error('Delete failed:', data.error);
         setError(data.error || 'Failed to delete FAQ');
       }
     } catch (err) {
+      console.error('Delete error:', err);
       setError('Failed to delete FAQ');
     }
   };
