@@ -1,17 +1,6 @@
-import { MongoClient } from 'mongodb';
 import { NextResponse } from 'next/server';
+import { supabase } from '../../../lib/supabase.js';
 import { v4 as uuidv4 } from 'uuid';
-
-const client = new MongoClient(process.env.MONGO_URL);
-let db;
-
-async function connectDB() {
-  if (!db) {
-    await client.connect();
-    db = client.db('faqapp');
-  }
-  return db;
-}
 
 export async function GET(request) {
   try {
@@ -19,13 +8,17 @@ export async function GET(request) {
     const path = url.pathname.replace('/api/', '');
 
     if (path === 'faqs') {
-      const db = await connectDB();
-      const faqs = await db.collection('faqs').find({}).sort({ order: 1 }).toArray();
+      const { data: faqs, error } = await supabase
+        .from('faqs')
+        .select('*')
+        .order('order', { ascending: true });
       
-      // Remove MongoDB _id field
-      const cleanFaqs = faqs.map(({ _id, ...faq }) => faq);
+      if (error) {
+        console.error('Supabase GET error:', error);
+        return NextResponse.json({ error: error.message }, { status: 500 });
+      }
       
-      return NextResponse.json({ success: true, faqs: cleanFaqs });
+      return NextResponse.json({ success: true, faqs: faqs || [] });
     }
 
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
@@ -48,16 +41,21 @@ export async function POST(request) {
         return NextResponse.json({ error: 'Question and answer are required' }, { status: 400 });
       }
 
-      const db = await connectDB();
-      
       // Get max order for this level
-      const maxOrderFaq = await db.collection('faqs')
-        .find({ parentId })
-        .sort({ order: -1 })
+      const { data: maxOrderFaq, error: maxOrderError } = await supabase
+        .from('faqs')
+        .select('order')
+        .eq('parentId', parentId)
+        .order('order', { ascending: false })
         .limit(1)
-        .toArray();
+        .maybeSingle();
       
-      const order = maxOrderFaq.length > 0 ? maxOrderFaq[0].order + 1 : 0;
+      if (maxOrderError && maxOrderError.code !== 'PGRST116') {
+        console.error('Error getting max order:', maxOrderError);
+        return NextResponse.json({ error: maxOrderError.message }, { status: 500 });
+      }
+      
+      const order = maxOrderFaq ? maxOrderFaq.order + 1 : 0;
 
       const newFaq = {
         id: uuidv4(),
@@ -69,10 +67,18 @@ export async function POST(request) {
         updatedAt: new Date().toISOString()
       };
 
-      await db.collection('faqs').insertOne(newFaq);
+      const { data, error } = await supabase
+        .from('faqs')
+        .insert([newFaq])
+        .select()
+        .single();
       
-      const { _id, ...cleanFaq } = newFaq;
-      return NextResponse.json({ success: true, faq: cleanFaq });
+      if (error) {
+        console.error('Supabase INSERT error:', error);
+        return NextResponse.json({ error: error.message }, { status: 500 });
+      }
+
+      return NextResponse.json({ success: true, faq: data });
     }
 
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
@@ -96,19 +102,23 @@ export async function PUT(request) {
         return NextResponse.json({ error: 'Question and answer are required' }, { status: 400 });
       }
 
-      const db = await connectDB();
-      const result = await db.collection('faqs').updateOne(
-        { id },
-        { 
-          $set: { 
-            question, 
-            answer,
-            updatedAt: new Date().toISOString()
-          } 
-        }
-      );
+      const { data, error } = await supabase
+        .from('faqs')
+        .update({ 
+          question, 
+          answer,
+          updatedAt: new Date().toISOString()
+        })
+        .eq('id', id)
+        .select()
+        .maybeSingle();
 
-      if (result.matchedCount === 0) {
+      if (error) {
+        console.error('Supabase UPDATE error:', error);
+        return NextResponse.json({ error: error.message }, { status: 500 });
+      }
+
+      if (!data) {
         return NextResponse.json({ error: 'FAQ not found' }, { status: 404 });
       }
 
@@ -129,21 +139,33 @@ export async function DELETE(request) {
 
     if (path.startsWith('faqs/')) {
       const id = path.replace('faqs/', '');
-      const db = await connectDB();
       
       // Check if FAQ has children
-      const children = await db.collection('faqs').find({ parentId: id }).toArray();
-      if (children.length > 0) {
+      const { data: children, error: childrenError } = await supabase
+        .from('faqs')
+        .select('id')
+        .eq('parentId', id);
+      
+      if (childrenError) {
+        console.error('Error checking children:', childrenError);
+        return NextResponse.json({ error: childrenError.message }, { status: 500 });
+      }
+      
+      if (children && children.length > 0) {
         return NextResponse.json({ 
           error: 'Cannot delete FAQ with sub-questions. Delete sub-questions first.',
           hasChildren: true 
         }, { status: 400 });
       }
 
-      const result = await db.collection('faqs').deleteOne({ id });
+      const { error } = await supabase
+        .from('faqs')
+        .delete()
+        .eq('id', id);
 
-      if (result.deletedCount === 0) {
-        return NextResponse.json({ error: 'FAQ not found' }, { status: 404 });
+      if (error) {
+        console.error('Supabase DELETE error:', error);
+        return NextResponse.json({ error: error.message }, { status: 500 });
       }
 
       return NextResponse.json({ success: true });
