@@ -20,6 +20,7 @@ export default function FAQApp() {
   const [expandedFaqs, setExpandedFaqs] = useState(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
 
   useEffect(() => {
     fetchFaqs();
