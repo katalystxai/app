@@ -1,0 +1,62 @@
+===================================================================================
+ IMPORTANT: Create faq_nodes Table in Supabase
+===================================================================================
+
+1. Go to: https://supabase.com/dashboard/project/giqtinscofybhkrrevfm/editor
+
+2. Click "SQL Editor" in the left sidebar
+
+3. Click "New Query"
+
+4. Paste this SQL and click "Run":
+
+------------------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS faq_nodes (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  client_id uuid NOT NULL,
+  question text NOT NULL,
+  answer text,
+  parent_id uuid REFERENCES faq_nodes(id) ON DELETE CASCADE,
+  depth integer NOT NULL DEFAULT 0,
+  tags text[],
+  metadata jsonb DEFAULT '{}'::jsonb,
+  created_at timestamptz DEFAULT now(),
+  updated_at timestamptz DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_faq_nodes_client_id ON faq_nodes(client_id);
+CREATE INDEX IF NOT EXISTS idx_faq_nodes_parent_id ON faq_nodes(parent_id);
+CREATE INDEX IF NOT EXISTS idx_faq_nodes_depth ON faq_nodes(depth);
+
+CREATE OR REPLACE FUNCTION update_updated_at_column()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW.updated_at = now();
+    RETURN NEW;
+END;
+$$ language 'plpgsql';
+
+DROP TRIGGER IF EXISTS update_faq_nodes_updated_at ON faq_nodes;
+CREATE TRIGGER update_faq_nodes_updated_at 
+    BEFORE UPDATE ON faq_nodes 
+    FOR EACH ROW 
+    EXECUTE FUNCTION update_updated_at_column();
+
+------------------------------------------------------------------------------------
+
+5. After successful execution, insert a test record:
+
+INSERT INTO faq_nodes (client_id, question, answer, depth)
+VALUES (
+  '00000000-0000-0000-0000-000000000001',
+  'What is your refund policy?',
+  'We offer a 30-day money-back guarantee on all purchases.',
+  0
+);
+
+6. Verify it worked:
+
+SELECT * FROM faq_nodes;
+
+===================================================================================
