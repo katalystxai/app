@@ -225,3 +225,7 @@ agent_communication:
       message: "Starting comprehensive backend testing for FAQ Management API. All CRUD operations implemented and ready for testing. Will test hierarchical structure, parent-child relationships, and edge cases."
     - agent: "testing"
       message: "✅ BACKEND TESTING COMPLETED SUCCESSFULLY - All FAQ Management API endpoints are working correctly. Comprehensive testing performed including: CRUD operations, hierarchical structure (parent-child-grandchild), UUID validation, order field management, proper error handling, validation, and deletion constraints. Created backend_test_simple.py for future testing. All 6 core functionalities PASSED with no critical issues found."
+    - agent: "user"
+      message: "Delete functionality is not working"
+    - agent: "main"
+      message: "Investigated delete functionality issue. Found that backend API was working correctly but frontend lacked user feedback. Enhanced the delete functionality with: 1) Success/error messages for all CRUD operations, 2) Improved confirmation dialog with clear instructions about sub-questions, 3) Auto-scroll to error messages for better visibility, 4) Auto-dismiss success messages after 3 seconds. Testing confirmed delete works properly - successfully deletes FAQs without children and correctly prevents deletion of FAQs with children (showing appropriate error message)."
