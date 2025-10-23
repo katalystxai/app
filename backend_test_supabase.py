@@ -12,7 +12,7 @@ from datetime import datetime
 
 # Get base URL from environment
 import os
-BASE_URL = "https://supabase-keys-4.preview.emergentagent.com/api"
+BASE_URL = "https://delete-repair.preview.emergentagent.com/api"
 
 class SupabaseFAQTester:
     def __init__(self):
