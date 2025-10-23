@@ -63,6 +63,7 @@ export default function FAQApp() {
   const handleAddFaq = async () => {
     try {
       setError('');
+      setSuccessMessage('');
       const response = await fetch('/api/faqs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -74,11 +75,15 @@ export default function FAQApp() {
         await fetchFaqs();
         setIsAddDialogOpen(false);
         setNewFaqData({ question: '', answer: '', parentId: null });
+        setSuccessMessage('FAQ added successfully!');
         
         // Auto-expand parent if adding a sub-question
         if (newFaqData.parentId) {
           setExpandedFaqs(prev => new Set([...prev, newFaqData.parentId]));
         }
+        
+        // Clear success message after 3 seconds
+        setTimeout(() => setSuccessMessage(''), 3000);
       } else {
         setError(data.error || 'Failed to add FAQ');
       }
