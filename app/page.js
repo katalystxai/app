@@ -113,22 +113,39 @@ export default function FAQApp() {
   };
 
   const handleDeleteFaq = async (id) => {
-    if (!confirm('Are you sure you want to delete this FAQ?')) return;
+    // Clear previous messages
+    setError('');
+    setSuccessMessage('');
+    
+    // Show confirmation dialog with better messaging
+    const confirmDelete = window.confirm(
+      'Are you sure you want to delete this FAQ?\n\n' +
+      'Note: You cannot delete an FAQ that has sub-questions. ' +
+      'Please delete all sub-questions first.\n\n' +
+      'Click OK to delete or Cancel to keep it.'
+    );
+    
+    if (!confirmDelete) return;
     
     try {
-      setError('');
       const response = await fetch(`/api/faqs/${id}`, {
         method: 'DELETE'
       });
       const data = await response.json();
       
       if (data.success) {
+        setSuccessMessage('FAQ deleted successfully!');
         await fetchFaqs();
+        // Clear success message after 3 seconds
+        setTimeout(() => setSuccessMessage(''), 3000);
       } else {
         setError(data.error || 'Failed to delete FAQ');
+        // Auto-scroll to error message
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     } catch (err) {
-      setError('Failed to delete FAQ');
+      setError('Failed to delete FAQ. Please try again.');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
