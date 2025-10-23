@@ -4,245 +4,353 @@ import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { Plus, Edit, Trash2, ChevronRight, ChevronDown, Search } from 'lucide-react';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
+import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { 
+  Plus, Edit, Trash2, ChevronRight, ChevronDown, Search, 
+  TreePine, Link2, AlertCircle, CheckCircle2, Loader2 
+} from 'lucide-react';
+import { supabase } from '@/lib/supabase';
 
-export default function FAQApp() {
-  const [faqs, setFaqs] = useState([]);
-  const [filteredFaqs, setFilteredFaqs] = useState([]);
+// Default client ID - in production, this would come from authentication
+const DEFAULT_CLIENT_ID = '00000000-0000-0000-0000-000000000001';
+
+export default function FAQNodesApp() {
+  const [nodes, setNodes] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
-  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
-  const [currentFaq, setCurrentFaq] = useState(null);
-  const [newFaqData, setNewFaqData] = useState({ question: '', answer: '', parentId: null });
-  const [expandedFaqs, setExpandedFaqs] = useState(new Set());
+  const [expandedNodes, setExpandedNodes] = useState(new Set());
+  const [selectedNode, setSelectedNode] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
+  
+  // Dialog states
+  const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [nodeToDelete, setNodeToDelete] = useState(null);
+  
+  // Form states
+  const [formData, setFormData] = useState({
+    question: '',
+    answer: '',
+    tags: [],
+    parent_id: null
+  });
 
+  // Fetch all nodes on mount
   useEffect(() => {
-    fetchFaqs();
+    fetchNodes();
+    
+    // Subscribe to realtime changes
+    const subscription = supabase
+      .channel('faq_nodes_changes')
+      .on('postgres_changes', 
+        { event: '*', schema: 'public', table: 'faq_nodes' },
+        (payload) => {
+          console.log('Realtime update:', payload);
+          fetchNodes(); // Refresh on any change
+          showSuccess('Data updated in real-time! 🔄');
+        }
+      )
+      .subscribe();
+
+    return () => {
+      subscription.unsubscribe();
+    };
   }, []);
 
-  useEffect(() => {
-    if (searchQuery.trim() === '') {
-      setFilteredFaqs(faqs);
-    } else {
-      const query = searchQuery.toLowerCase();
-      const filtered = faqs.filter(faq => 
-        faq.question.toLowerCase().includes(query) || 
-        faq.answer.toLowerCase().includes(query)
-      );
-      setFilteredFaqs(filtered);
-      
-      // Auto-expand all when searching
-      if (query) {
-        setExpandedFaqs(new Set(faqs.map(f => f.id)));
-      }
-    }
-  }, [searchQuery, faqs]);
-
-  const fetchFaqs = async () => {
+  const fetchNodes = async () => {
     try {
       setLoading(true);
-      const response = await fetch('/api/faqs');
+      const response = await fetch(`/api/faq-nodes?client_id=${DEFAULT_CLIENT_ID}&tree=true`);
       const data = await response.json();
+      
       if (data.success) {
-        setFaqs(data.faqs || []);
-        setFilteredFaqs(data.faqs || []);
+        setNodes(data.nodes || []);
+      } else {
+        setError(data.error || 'Failed to fetch nodes');
       }
     } catch (err) {
-      setError('Failed to fetch FAQs');
+      setError('Failed to fetch FAQ nodes. Please ensure the table is created in Supabase.');
+      console.error('Fetch error:', err);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleAddFaq = async () => {
-    try {
-      setError('');
-      setSuccessMessage('');
-      const response = await fetch('/api/faqs', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newFaqData)
-      });
-      const data = await response.json();
-      
-      if (data.success) {
-        await fetchFaqs();
-        setIsAddDialogOpen(false);
-        setNewFaqData({ question: '', answer: '', parentId: null });
-        setSuccessMessage('FAQ added successfully!');
-        
-        // Auto-expand parent if adding a sub-question
-        if (newFaqData.parentId) {
-          setExpandedFaqs(prev => new Set([...prev, newFaqData.parentId]));
-        }
-        
-        // Clear success message after 3 seconds
-        setTimeout(() => setSuccessMessage(''), 3000);
-      } else {
-        setError(data.error || 'Failed to add FAQ');
-      }
-    } catch (err) {
-      setError('Failed to add FAQ');
-    }
+  const showSuccess = (message) => {
+    setSuccessMessage(message);
+    setTimeout(() => setSuccessMessage(''), 3000);
   };
 
-  const handleEditFaq = async () => {
-    try {
-      setError('');
-      setSuccessMessage('');
-      const response = await fetch(`/api/faqs/${currentFaq.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          question: currentFaq.question,
-          answer: currentFaq.answer
-        })
-      });
-      const data = await response.json();
-      
-      if (data.success) {
-        await fetchFaqs();
-        setIsEditDialogOpen(false);
-        setCurrentFaq(null);
-        setSuccessMessage('FAQ updated successfully!');
-        // Clear success message after 3 seconds
-        setTimeout(() => setSuccessMessage(''), 3000);
-      } else {
-        setError(data.error || 'Failed to update FAQ');
-      }
-    } catch (err) {
-      setError('Failed to update FAQ');
-    }
+  const showError = (message) => {
+    setError(message);
+    setTimeout(() => setError(''), 5000);
   };
 
-  const handleDeleteFaq = async (id) => {
-    // Clear previous messages
-    setError('');
-    setSuccessMessage('');
-    
-    // Show confirmation dialog with better messaging
-    const confirmDelete = window.confirm(
-      'Are you sure you want to delete this FAQ?\n\n' +
-      'Note: You cannot delete an FAQ that has sub-questions. ' +
-      'Please delete all sub-questions first.\n\n' +
-      'Click OK to delete or Cancel to keep it.'
-    );
-    
-    if (!confirmDelete) return;
-    
+  const handleAddNode = async (parentNode = null) => {
+    setFormData({
+      question: '',
+      answer: '',
+      tags: [],
+      parent_id: parentNode?.id || null
+    });
+    setIsAddDialogOpen(true);
+  };
+
+  const handleEditNode = (node) => {
+    setFormData({
+      question: node.question,
+      answer: node.answer || '',
+      tags: node.tags || [],
+      parent_id: node.parent_id
+    });
+    setSelectedNode(node);
+    setIsEditDialogOpen(true);
+  };
+
+  const handleDeleteNode = (node) => {
+    setNodeToDelete(node);
+    setIsDeleteDialogOpen(true);
+  };
+
+  const confirmDelete = async () => {
+    if (!nodeToDelete) return;
+
     try {
-      const response = await fetch(`/api/faqs/${id}`, {
+      setSaving(true);
+      const response = await fetch(`/api/faq-nodes/${nodeToDelete.id}`, {
         method: 'DELETE'
       });
       const data = await response.json();
-      
+
       if (data.success) {
-        setSuccessMessage('FAQ deleted successfully!');
-        await fetchFaqs();
-        // Clear success message after 3 seconds
-        setTimeout(() => setSuccessMessage(''), 3000);
+        showSuccess(
+          data.cascadeCount > 0 
+            ? `Node and ${data.cascadeCount} child node(s) deleted! ✅`
+            : 'Node deleted successfully! ✅'
+        );
+        await fetchNodes();
       } else {
-        setError(data.error || 'Failed to delete FAQ');
-        // Auto-scroll to error message
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        showError(data.error || 'Failed to delete node');
       }
     } catch (err) {
-      setError('Failed to delete FAQ. Please try again.');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      showError('Failed to delete node');
+    } finally {
+      setSaving(false);
+      setIsDeleteDialogOpen(false);
+      setNodeToDelete(null);
     }
   };
 
-  const toggleExpanded = (id) => {
-    setExpandedFaqs(prev => {
-      const newSet = new Set(prev);
-      if (newSet.has(id)) {
-        newSet.delete(id);
+  const saveNode = async () => {
+    if (!formData.question.trim()) {
+      showError('Question is required!');
+      return;
+    }
+
+    try {
+      setSaving(true);
+      
+      if (selectedNode) {
+        // Update existing node
+        const response = await fetch(`/api/faq-nodes/${selectedNode.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(formData)
+        });
+        const data = await response.json();
+
+        if (data.success) {
+          showSuccess('Node updated successfully! ✅');
+          await fetchNodes();
+          setIsEditDialogOpen(false);
+        } else {
+          showError(data.error || 'Failed to update node');
+        }
       } else {
-        newSet.add(id);
+        // Create new node
+        const response = await fetch('/api/faq-nodes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ...formData,
+            client_id: DEFAULT_CLIENT_ID
+          })
+        });
+        const data = await response.json();
+
+        if (data.success) {
+          showSuccess('Node created successfully! ✅');
+          await fetchNodes();
+          
+          // Auto-expand parent if this is a child node
+          if (formData.parent_id) {
+            setExpandedNodes(prev => new Set([...prev, formData.parent_id]));
+          }
+          
+          setIsAddDialogOpen(false);
+        } else {
+          showError(data.error || 'Failed to create node');
+        }
+      }
+    } catch (err) {
+      showError('Failed to save node');
+    } finally {
+      setSaving(false);
+      setSelectedNode(null);
+    }
+  };
+
+  const toggleExpand = (nodeId) => {
+    setExpandedNodes(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(nodeId)) {
+        newSet.delete(nodeId);
+      } else {
+        newSet.add(nodeId);
       }
       return newSet;
     });
   };
 
-  const openAddDialog = (parentId = null) => {
-    setNewFaqData({ question: '', answer: '', parentId });
-    setIsAddDialogOpen(true);
+  const expandAll = () => {
+    const allIds = [];
+    const collectIds = (nodeList) => {
+      nodeList.forEach(node => {
+        if (node.children && node.children.length > 0) {
+          allIds.push(node.id);
+          collectIds(node.children);
+        }
+      });
+    };
+    collectIds(nodes);
+    setExpandedNodes(new Set(allIds));
   };
 
-  const openEditDialog = (faq) => {
-    setCurrentFaq({ ...faq });
-    setIsEditDialogOpen(true);
+  const collapseAll = () => {
+    setExpandedNodes(new Set());
   };
 
-  const buildFaqTree = (faqs, parentId = null) => {
-    return faqs.filter(faq => faq.parentId === parentId);
-  };
-
-  const FaqItem = ({ faq, level = 0 }) => {
-    const children = buildFaqTree(filteredFaqs, faq.id);
-    const hasChildren = children.length > 0;
-    const isExpanded = expandedFaqs.has(faq.id);
-
+  // Recursive component to render node tree
+  const NodeCard = ({ node, depth = 0 }) => {
+    const isExpanded = expandedNodes.has(node.id);
+    const hasChildren = node.children && node.children.length > 0;
+    const isMainQuestion = node.parent_id === null;
+    
     return (
-      <div className="mb-2">
-        <Card className={`${level > 0 ? 'ml-8 border-l-4 border-l-primary' : ''}`}>
-          <CardContent className="p-4">
-            <div className="flex items-start gap-3">
-              {hasChildren && (
-                <button
-                  onClick={() => toggleExpanded(faq.id)}
-                  className="mt-1 text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  {isExpanded ? <ChevronDown size={20} /> : <ChevronRight size={20} />}
-                </button>
-              )}
-              
+      <div style={{ marginLeft: `${depth * 24}px` }} className="mb-3">
+        <Card 
+          className={`transition-all duration-200 hover:shadow-md ${
+            isMainQuestion 
+              ? 'border-blue-400 border-2 bg-blue-50/50' 
+              : 'border-green-300 border-l-4 bg-green-50/30'
+          }`}
+        >
+          <CardHeader className="pb-3">
+            <div className="flex items-start justify-between">
               <div className="flex-1">
-                <h3 className="font-semibold text-lg mb-2 text-foreground">{faq.question}</h3>
-                <p className="text-muted-foreground mb-3">{faq.answer}</p>
-                
-                <div className="flex gap-2 flex-wrap">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => openAddDialog(faq.id)}
-                  >
-                    <Plus size={16} className="mr-1" />
-                    Add Sub-Question
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => openEditDialog(faq)}
-                  >
-                    <Edit size={16} className="mr-1" />
-                    Edit
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => handleDeleteFaq(faq.id)}
-                    className="text-destructive hover:bg-destructive hover:text-destructive-foreground"
-                  >
-                    <Trash2 size={16} className="mr-1" />
-                    Delete
-                  </Button>
+                <div className="flex items-center gap-2 mb-1">
+                  {isMainQuestion ? (
+                    <TreePine className="w-5 h-5 text-blue-600" />
+                  ) : (
+                    <Link2 className="w-4 h-4 text-green-600" />
+                  )}
+                  
+                  <Badge variant={isMainQuestion ? "default" : "secondary"} className="text-xs">
+                    {isMainQuestion ? 'Main Question' : `Subquestion`}
+                  </Badge>
+                  
+                  <Badge variant="outline" className="text-xs">
+                    Depth: {node.depth}
+                  </Badge>
+                  
+                  {hasChildren && (
+                    <Badge variant="outline" className="text-xs bg-amber-50">
+                      {node.children.length} {node.children.length === 1 ? 'child' : 'children'}
+                    </Badge>
+                  )}
                 </div>
+                
+                <CardTitle className="text-lg font-semibold text-gray-800 flex items-center gap-2">
+                  {hasChildren && (
+                    <button
+                      onClick={() => toggleExpand(node.id)}
+                      className="hover:bg-gray-200 rounded p-1 transition-colors"
+                    >
+                      {isExpanded ? (
+                        <ChevronDown className="w-5 h-5" />
+                      ) : (
+                        <ChevronRight className="w-5 h-5" />
+                      )}
+                    </button>
+                  )}
+                  {node.question}
+                </CardTitle>
               </div>
+            </div>
+          </CardHeader>
+          
+          <CardContent className="pt-0">
+            {node.answer && (
+              <CardDescription className="text-sm text-gray-600 mb-3 pl-8">
+                {node.answer}
+              </CardDescription>
+            )}
+            
+            {node.tags && node.tags.length > 0 && (
+              <div className="flex gap-1 mb-3 pl-8 flex-wrap">
+                {node.tags.map((tag, idx) => (
+                  <Badge key={idx} variant="outline" className="text-xs">
+                    {tag}
+                  </Badge>
+                ))}
+              </div>
+            )}
+            
+            <div className="flex gap-2 pl-8">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => handleAddNode(node)}
+                className="text-xs"
+              >
+                <Plus className="w-3 h-3 mr-1" />
+                Add Subquestion
+              </Button>
+              
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => handleEditNode(node)}
+                className="text-xs"
+              >
+                <Edit className="w-3 h-3 mr-1" />
+                Edit
+              </Button>
+              
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => handleDeleteNode(node)}
+                className="text-xs text-red-600 hover:text-red-700"
+              >
+                <Trash2 className="w-3 h-3 mr-1" />
+                Delete
+              </Button>
             </div>
           </CardContent>
         </Card>
-
+        
+        {/* Render children */}
         {hasChildren && isExpanded && (
           <div className="mt-2">
-            {children.map(child => (
-              <FaqItem key={child.id} faq={child} level={level + 1} />
+            {node.children.map(child => (
+              <NodeCard key={child.id} node={child} depth={depth + 1} />
             ))}
           </div>
         )}
@@ -250,139 +358,263 @@ export default function FAQApp() {
     );
   };
 
-  const topLevelFaqs = buildFaqTree(filteredFaqs, null);
+  // Filter nodes based on search
+  const filteredNodes = searchQuery.trim() === '' 
+    ? nodes 
+    : nodes.filter(node => {
+        const query = searchQuery.toLowerCase();
+        return node.question.toLowerCase().includes(query) || 
+               (node.answer && node.answer.toLowerCase().includes(query));
+      });
 
   return (
-    <div className="min-h-screen bg-background">
-      <div className="container mx-auto py-8 px-4">
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50">
+      <div className="container mx-auto py-8 px-4 max-w-6xl">
+        {/* Header */}
         <div className="mb-8">
-          <h1 className="text-4xl font-bold mb-2 text-foreground">FAQ Management System</h1>
-          <p className="text-muted-foreground">Manage your FAQs with sub-question branching</p>
+          <h1 className="text-4xl font-bold mb-2 text-gray-900 flex items-center gap-3">
+            <TreePine className="w-10 h-10 text-blue-600" />
+            Hierarchical FAQ System
+          </h1>
+          <p className="text-gray-600">
+            Manage your FAQs with infinite branching for chatbot integration
+          </p>
         </div>
 
-        {error && (
-          <Alert variant="destructive" className="mb-6">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-
+        {/* Success/Error Messages */}
         {successMessage && (
-          <Alert className="mb-6 border-green-500 bg-green-50 text-green-900">
-            <AlertDescription className="font-medium">{successMessage}</AlertDescription>
+          <Alert className="mb-4 bg-green-50 border-green-300">
+            <CheckCircle2 className="h-4 w-4 text-green-600" />
+            <AlertDescription className="text-green-800">
+              {successMessage}
+            </AlertDescription>
           </Alert>
         )}
 
-        <div className="mb-6 flex gap-4 flex-wrap">
-          <div className="flex-1 min-w-[250px]">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground" size={20} />
-              <Input
-                placeholder="Search FAQs..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-10"
-              />
-            </div>
+        {error && (
+          <Alert className="mb-4 bg-red-50 border-red-300">
+            <AlertCircle className="h-4 w-4 text-red-600" />
+            <AlertDescription className="text-red-800">
+              {error}
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {/* Controls */}
+        <div className="mb-6 flex gap-4 flex-wrap items-center">
+          <div className="flex-1 min-w-[250px] relative">
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
+            <Input
+              type="text"
+              placeholder="Search FAQs..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-10"
+            />
           </div>
-          <Button onClick={() => openAddDialog()} size="lg">
-            <Plus size={20} className="mr-2" />
-            Add New FAQ
+          
+          <Button onClick={() => handleAddNode()} className="bg-blue-600 hover:bg-blue-700">
+            <Plus className="w-4 h-4 mr-2" />
+            Add Main Question
+          </Button>
+          
+          <Button onClick={expandAll} variant="outline" size="sm">
+            <ChevronDown className="w-4 h-4 mr-1" />
+            Expand All
+          </Button>
+          
+          <Button onClick={collapseAll} variant="outline" size="sm">
+            <ChevronRight className="w-4 h-4 mr-1" />
+            Collapse All
           </Button>
         </div>
 
-        {loading ? (
+        {/* Loading State */}
+        {loading && (
           <div className="text-center py-12">
-            <p className="text-muted-foreground">Loading FAQs...</p>
+            <Loader2 className="w-8 h-8 animate-spin mx-auto mb-4 text-blue-600" />
+            <p className="text-gray-600">Loading FAQ nodes...</p>
           </div>
-        ) : topLevelFaqs.length === 0 ? (
-          <Card>
-            <CardContent className="p-12 text-center">
-              <p className="text-muted-foreground mb-4">No FAQs found. Start by adding your first FAQ!</p>
-              <Button onClick={() => openAddDialog()}>
-                <Plus size={20} className="mr-2" />
-                Add Your First FAQ
+        )}
+
+        {/* Empty State */}
+        {!loading && nodes.length === 0 && (
+          <Card className="text-center py-12">
+            <CardContent>
+              <TreePine className="w-16 h-16 mx-auto mb-4 text-gray-300" />
+              <h3 className="text-xl font-semibold mb-2">No FAQ nodes yet</h3>
+              <p className="text-gray-600 mb-4">
+                Create your first main question to get started!
+              </p>
+              <Button onClick={() => handleAddNode()} className="bg-blue-600">
+                <Plus className="w-4 h-4 mr-2" />
+                Add Main Question
               </Button>
             </CardContent>
           </Card>
-        ) : (
-          <div>
-            {topLevelFaqs.map(faq => (
-              <FaqItem key={faq.id} faq={faq} />
+        )}
+
+        {/* FAQ Tree */}
+        {!loading && filteredNodes.length > 0 && (
+          <div className="space-y-3">
+            {filteredNodes.map(node => (
+              <NodeCard key={node.id} node={node} depth={0} />
             ))}
           </div>
         )}
 
-        {/* Add FAQ Dialog */}
-        <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
+        {/* No Search Results */}
+        {!loading && searchQuery && filteredNodes.length === 0 && (
+          <Card className="text-center py-12">
+            <CardContent>
+              <Search className="w-16 h-16 mx-auto mb-4 text-gray-300" />
+              <h3 className="text-xl font-semibold mb-2">No results found</h3>
+              <p className="text-gray-600">
+                Try a different search term
+              </p>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Add/Edit Dialog */}
+        <Dialog open={isAddDialogOpen || isEditDialogOpen} onOpenChange={() => {
+          setIsAddDialogOpen(false);
+          setIsEditDialogOpen(false);
+          setSelectedNode(null);
+        }}>
           <DialogContent className="max-w-2xl">
             <DialogHeader>
               <DialogTitle>
-                {newFaqData.parentId ? 'Add Sub-Question' : 'Add New FAQ'}
+                {selectedNode ? 'Edit FAQ Node' : 'Add New FAQ Node'}
               </DialogTitle>
+              <DialogDescription>
+                {formData.parent_id 
+                  ? '📝 Creating a subquestion/response' 
+                  : '🌳 Creating a main question'}
+              </DialogDescription>
             </DialogHeader>
+            
             <div className="space-y-4">
               <div>
-                <label className="block text-sm font-medium mb-2">Question</label>
+                <label className="block text-sm font-medium mb-2">
+                  Question <span className="text-red-500">*</span>
+                </label>
                 <Input
-                  placeholder="Enter your question"
-                  value={newFaqData.question}
-                  onChange={(e) => setNewFaqData({ ...newFaqData, question: e.target.value })}
+                  value={formData.question}
+                  onChange={(e) => setFormData({ ...formData, question: e.target.value })}
+                  placeholder="Enter the question..."
+                  className="w-full"
                 />
               </div>
+              
               <div>
-                <label className="block text-sm font-medium mb-2">Answer</label>
+                <label className="block text-sm font-medium mb-2">
+                  Answer (Optional)
+                </label>
                 <Textarea
-                  placeholder="Enter your answer"
-                  value={newFaqData.answer}
-                  onChange={(e) => setNewFaqData({ ...newFaqData, answer: e.target.value })}
-                  rows={6}
+                  value={formData.answer}
+                  onChange={(e) => setFormData({ ...formData, answer: e.target.value })}
+                  placeholder="Enter the answer..."
+                  rows={4}
+                  className="w-full"
+                />
+              </div>
+              
+              <div>
+                <label className="block text-sm font-medium mb-2">
+                  Tags (comma-separated, optional)
+                </label>
+                <Input
+                  value={(formData.tags || []).join(', ')}
+                  onChange={(e) => setFormData({ 
+                    ...formData, 
+                    tags: e.target.value.split(',').map(t => t.trim()).filter(Boolean)
+                  })}
+                  placeholder="billing, technical, account..."
+                  className="w-full"
                 />
               </div>
             </div>
+            
             <DialogFooter>
-              <Button variant="outline" onClick={() => setIsAddDialogOpen(false)}>
+              <Button 
+                variant="outline" 
+                onClick={() => {
+                  setIsAddDialogOpen(false);
+                  setIsEditDialogOpen(false);
+                  setSelectedNode(null);
+                }}
+                disabled={saving}
+              >
                 Cancel
               </Button>
-              <Button onClick={handleAddFaq} disabled={!newFaqData.question || !newFaqData.answer}>
-                Add FAQ
+              <Button 
+                onClick={saveNode}
+                disabled={saving}
+                className="bg-blue-600 hover:bg-blue-700"
+              >
+                {saving ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Saving...
+                  </>
+                ) : (
+                  'Save Node'
+                )}
               </Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
 
-        {/* Edit FAQ Dialog */}
-        <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
-          <DialogContent className="max-w-2xl">
+        {/* Delete Confirmation Dialog */}
+        <Dialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
+          <DialogContent>
             <DialogHeader>
-              <DialogTitle>Edit FAQ</DialogTitle>
+              <DialogTitle className="text-red-600">Confirm Deletion</DialogTitle>
+              <DialogDescription>
+                Are you sure you want to delete this node?
+                {nodeToDelete?.children && nodeToDelete.children.length > 0 && (
+                  <div className="mt-2 p-3 bg-amber-50 border border-amber-200 rounded">
+                    <AlertCircle className="w-4 h-4 inline mr-2 text-amber-600" />
+                    <strong>Warning:</strong> This will also delete all {nodeToDelete.children.length} child node(s) recursively!
+                  </div>
+                )}
+              </DialogDescription>
             </DialogHeader>
-            {currentFaq && (
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-sm font-medium mb-2">Question</label>
-                  <Input
-                    placeholder="Enter your question"
-                    value={currentFaq.question}
-                    onChange={(e) => setCurrentFaq({ ...currentFaq, question: e.target.value })}
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium mb-2">Answer</label>
-                  <Textarea
-                    placeholder="Enter your answer"
-                    value={currentFaq.answer}
-                    onChange={(e) => setCurrentFaq({ ...currentFaq, answer: e.target.value })}
-                    rows={6}
-                  />
-                </div>
+            
+            {nodeToDelete && (
+              <div className="my-4 p-4 bg-gray-50 rounded">
+                <p className="font-medium">{nodeToDelete.question}</p>
+                {nodeToDelete.answer && (
+                  <p className="text-sm text-gray-600 mt-2">{nodeToDelete.answer}</p>
+                )}
               </div>
             )}
+            
             <DialogFooter>
-              <Button variant="outline" onClick={() => setIsEditDialogOpen(false)}>
+              <Button 
+                variant="outline" 
+                onClick={() => {
+                  setIsDeleteDialogOpen(false);
+                  setNodeToDelete(null);
+                }}
+                disabled={saving}
+              >
                 Cancel
               </Button>
-              <Button onClick={handleEditFaq} disabled={!currentFaq?.question || !currentFaq?.answer}>
-                Save Changes
+              <Button 
+                onClick={confirmDelete}
+                disabled={saving}
+                className="bg-red-600 hover:bg-red-700"
+              >
+                {saving ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Deleting...
+                  </>
+                ) : (
+                  'Delete'
+                )}
               </Button>
             </DialogFooter>
           </DialogContent>
