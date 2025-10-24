@@ -259,7 +259,22 @@ export async function PUT(request) {
     if (path.startsWith('faq-nodes/')) {
       const id = path.replace('faq-nodes/', '');
       const body = await request.json();
-      const { question, answer, tags, metadata } = body;
+      const { question, answer, tags, metadata, is_final_answer } = body;
+
+      // If toggling final answer status
+      if (is_final_answer !== undefined) {
+        if (is_final_answer) {
+          // Unmark any existing final answers in the chain
+          const chainIds = await getChainNodeIds(id);
+          if (chainIds.length > 0) {
+            // First unmark all in chain
+            await supabase
+              .from('faq_nodes')
+              .update({ is_final_answer: false })
+              .in('id', chainIds);
+          }
+        }
+      }
 
       const updateData = {
         updated_at: new Date().toISOString()
@@ -269,6 +284,7 @@ export async function PUT(request) {
       if (answer !== undefined) updateData.answer = answer;
       if (tags !== undefined) updateData.tags = tags;
       if (metadata !== undefined) updateData.metadata = metadata;
+      if (is_final_answer !== undefined) updateData.is_final_answer = is_final_answer;
 
       const { data, error } = await supabase
         .from('faq_nodes')
