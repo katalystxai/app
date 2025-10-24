@@ -255,12 +255,13 @@ metadata:
 
 test_plan:
   current_focus:
+    - "Database Schema Update - Add is_final_answer column"
+  stuck_tasks: 
     - "POST /api/faq-nodes - Create new FAQ (parent and child)"
     - "PUT /api/faq-nodes/:id - Update existing FAQ"
     - "Final Answer Feature - Backend Logic"
-  stuck_tasks: []
   test_all: false
-  test_priority: "high_first"
+  test_priority: "schema_fix_first"
 
 agent_communication:
     - agent: "testing"
