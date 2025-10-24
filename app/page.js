@@ -93,6 +93,12 @@ export default function FAQNodesApp() {
   };
 
   const handleAddNode = async (parentNode = null) => {
+    // Check if trying to add to a final answer node
+    if (parentNode && parentNode.is_final_answer) {
+      showError('Cannot add subquestions to a node marked as final answer!');
+      return;
+    }
+    
     setFormData({
       question: '',
       answer: '',
