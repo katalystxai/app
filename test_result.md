@@ -122,11 +122,11 @@ backend:
 
   - task: "POST /api/faq-nodes - Create new FAQ (parent and child)"
     implemented: true
-    working: "NA"
+    working: false
     file: "/app/app/api/[[...path]]/route.js"
-    stuck_count: 0
+    stuck_count: 1
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
         - working: "NA"
           agent: "testing"
@@ -137,6 +137,9 @@ backend:
         - working: "NA"
           agent: "main"
           comment: "Updated to support is_final_answer field. Added validation to prevent adding subquestions to nodes marked as final answer. Added logic to unmark other final answers in the same chain when marking a new one."
+        - working: false
+          agent: "testing"
+          comment: "❌ CRITICAL SCHEMA ISSUE - Database missing 'is_final_answer' column. All POST operations failing with error: 'Could not find the is_final_answer column of faq_nodes in the schema cache'. Backend code includes is_final_answer field in all INSERT operations (line 227) but database schema not updated. BLOCKING ISSUE - requires manual database schema update via Supabase SQL Editor: ALTER TABLE faq_nodes ADD COLUMN IF NOT EXISTS is_final_answer boolean DEFAULT false;"
 
   - task: "PUT /api/faq-nodes/:id - Update existing FAQ"
     implemented: true
