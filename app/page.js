@@ -10,7 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { 
   Plus, Edit, Trash2, ChevronRight, ChevronDown, Search, 
-  TreePine, Link2, AlertCircle, CheckCircle2, Loader2 
+  TreePine, Link2, AlertCircle, CheckCircle2, Loader2, Shield, Award
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 
