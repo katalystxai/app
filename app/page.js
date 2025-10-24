@@ -118,6 +118,43 @@ export default function FAQNodesApp() {
     setIsDeleteDialogOpen(true);
   };
 
+  const toggleFinalAnswer = async (node) => {
+    if (!node.answer || !node.answer.trim()) {
+      showError('Cannot mark as final answer - node has no answer!');
+      return;
+    }
+
+    try {
+      setSaving(true);
+      const newFinalStatus = !node.is_final_answer;
+      
+      const response = await fetch(`/api/faq-nodes/${node.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          is_final_answer: newFinalStatus
+        })
+      });
+      const data = await response.json();
+
+      if (data.success) {
+        showSuccess(
+          newFinalStatus 
+            ? '✅ Marked as Final Answer! No more subquestions can be added to this node.'
+            : 'Final Answer status removed.'
+        );
+        await fetchNodes();
+      } else {
+        showError(data.error || 'Failed to update final answer status');
+      }
+    } catch (err) {
+      showError('Failed to update final answer status');
+      console.error('Toggle final answer error:', err);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const confirmDelete = async () => {
     if (!nodeToDelete) return;
 
