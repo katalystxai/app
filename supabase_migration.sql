@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS faq_nodes (
   depth integer NOT NULL DEFAULT 0,
   tags text[],
   metadata jsonb DEFAULT '{}'::jsonb,
+  is_final_answer boolean DEFAULT false,
   created_at timestamptz DEFAULT now(),
   updated_at timestamptz DEFAULT now()
 );
