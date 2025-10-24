@@ -49,3 +49,4 @@ COMMENT ON TABLE faq_nodes IS 'Hierarchical FAQ structure supporting infinite br
 COMMENT ON COLUMN faq_nodes.parent_id IS 'Self-referential link to parent node. NULL for root/main questions';
 COMMENT ON COLUMN faq_nodes.depth IS 'Hierarchy level: 0 for root, increases with each child level';
 COMMENT ON COLUMN faq_nodes.metadata IS 'Additional information like category, author, status, etc.';
+COMMENT ON COLUMN faq_nodes.is_final_answer IS 'Marks this node as the conclusive answer for the question chain. Only one node per chain can be marked as final. Prevents adding subquestions to this node.';
