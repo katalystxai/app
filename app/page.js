@@ -278,20 +278,24 @@ export default function FAQNodesApp() {
     const isExpanded = expandedNodes.has(node.id);
     const hasChildren = node.children && node.children.length > 0;
     const isMainQuestion = node.parent_id === null;
+    const isFinalAnswer = node.is_final_answer === true;
+    const hasAnswer = node.answer && node.answer.trim();
     
     return (
       <div style={{ marginLeft: `${depth * 24}px` }} className="mb-3">
         <Card 
           className={`transition-all duration-200 hover:shadow-md ${
-            isMainQuestion 
-              ? 'border-blue-400 border-2 bg-blue-50/50' 
-              : 'border-green-300 border-l-4 bg-green-50/30'
+            isFinalAnswer 
+              ? 'border-emerald-500 border-2 bg-gradient-to-br from-emerald-50 to-green-50 shadow-lg' 
+              : isMainQuestion 
+                ? 'border-blue-400 border-2 bg-blue-50/50' 
+                : 'border-green-300 border-l-4 bg-green-50/30'
           }`}
         >
           <CardHeader className="pb-3">
             <div className="flex items-start justify-between">
               <div className="flex-1">
-                <div className="flex items-center gap-2 mb-1">
+                <div className="flex items-center gap-2 mb-1 flex-wrap">
                   {isMainQuestion ? (
                     <TreePine className="w-5 h-5 text-blue-600" />
                   ) : (
@@ -309,6 +313,13 @@ export default function FAQNodesApp() {
                   {hasChildren && (
                     <Badge variant="outline" className="text-xs bg-amber-50">
                       {node.children.length} {node.children.length === 1 ? 'child' : 'children'}
+                    </Badge>
+                  )}
+                  
+                  {isFinalAnswer && (
+                    <Badge className="text-xs bg-emerald-600 hover:bg-emerald-700 font-semibold">
+                      <Award className="w-3 h-3 mr-1" />
+                      Final Answer
                     </Badge>
                   )}
                 </div>
@@ -334,9 +345,19 @@ export default function FAQNodesApp() {
           
           <CardContent className="pt-0">
             {node.answer && (
-              <CardDescription className="text-sm text-gray-600 mb-3 pl-8">
+              <div className={`text-sm mb-3 pl-8 p-3 rounded-lg ${
+                isFinalAnswer 
+                  ? 'bg-emerald-100 border-l-4 border-emerald-600 font-medium text-emerald-900' 
+                  : 'text-gray-600 bg-gray-50'
+              }`}>
+                {isFinalAnswer && (
+                  <div className="flex items-center gap-1 text-emerald-700 font-semibold mb-2 text-xs">
+                    <Shield className="w-4 h-4" />
+                    CONCLUSIVE ANSWER
+                  </div>
+                )}
                 {node.answer}
-              </CardDescription>
+              </div>
             )}
             
             {node.tags && node.tags.length > 0 && (
@@ -349,16 +370,54 @@ export default function FAQNodesApp() {
               </div>
             )}
             
-            <div className="flex gap-2 pl-8">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => handleAddNode(node)}
-                className="text-xs"
-              >
-                <Plus className="w-3 h-3 mr-1" />
-                Add Subquestion
-              </Button>
+            {/* Final Answer Toggle - Only show if node has an answer */}
+            {hasAnswer && (
+              <div className="mb-3 pl-8">
+                <button
+                  onClick={() => toggleFinalAnswer(node)}
+                  disabled={saving}
+                  className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-all ${
+                    isFinalAnswer
+                      ? 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-md'
+                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200 border border-gray-300'
+                  }`}
+                  title={isFinalAnswer 
+                    ? 'Click to unmark as final answer' 
+                    : 'Mark this as the final answer for this conversation chain'
+                  }
+                >
+                  {isFinalAnswer ? (
+                    <>
+                      <Award className="w-4 h-4" />
+                      Final Answer (Click to Unmark)
+                    </>
+                  ) : (
+                    <>
+                      <Shield className="w-4 h-4" />
+                      Mark as Final Answer
+                    </>
+                  )}
+                </button>
+                {isFinalAnswer && (
+                  <p className="text-xs text-emerald-700 mt-1 italic">
+                    ℹ️ No more subquestions can be added to this node
+                  </p>
+                )}
+              </div>
+            )}
+            
+            <div className="flex gap-2 pl-8 flex-wrap">
+              {!isFinalAnswer && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => handleAddNode(node)}
+                  className="text-xs"
+                >
+                  <Plus className="w-3 h-3 mr-1" />
+                  Add Subquestion
+                </Button>
+              )}
               
               <Button
                 size="sm"
