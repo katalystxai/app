@@ -179,15 +179,18 @@ backend:
 
   - task: "Final Answer Feature - Backend Logic"
     implemented: true
-    working: "NA"
+    working: false
     file: "/app/app/api/[[...path]]/route.js"
-    stuck_count: 0
+    stuck_count: 1
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
         - working: "NA"
           agent: "main"
           comment: "Implemented complete Final Answer feature backend. Added helper function getChainNodeIds() to find all nodes in a conversation chain. Implemented logic to ensure only ONE node per chain can be marked as final answer. When marking a node as final, all other nodes in the same chain are automatically unmarked. Prevents adding subquestions to nodes marked as final answer with appropriate error message."
+        - working: false
+          agent: "testing"
+          comment: "❌ CANNOT TEST - CRITICAL DATABASE SCHEMA MISSING. The Final Answer feature backend implementation is complete but cannot be tested because the database table 'faq_nodes' is missing the required 'is_final_answer' column. Backend code expects this column for: 1) All INSERT operations (line 227), 2) Parent validation queries (line 186), 3) Chain logic operations (lines 211-215). ERROR: 'Could not find the is_final_answer column of faq_nodes in the schema cache'. REQUIRES IMMEDIATE SCHEMA UPDATE: ALTER TABLE faq_nodes ADD COLUMN IF NOT EXISTS is_final_answer boolean DEFAULT false; CREATE INDEX IF NOT EXISTS idx_faq_nodes_is_final_answer ON faq_nodes(is_final_answer) WHERE is_final_answer = true;"
 
   - task: "Validation and Error Handling"
     implemented: true
