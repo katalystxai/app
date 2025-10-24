@@ -11,7 +11,7 @@ import time
 from datetime import datetime
 
 # Configuration
-BASE_URL = "https://ai-faq-finder.preview.emergentagent.com/api"
+BASE_URL = "https://final-response.preview.emergentagent.com/api"
 HEADERS = {"Content-Type": "application/json"}
 
 class FAQAPITester:

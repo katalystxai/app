@@ -12,7 +12,7 @@ from datetime import datetime
 
 # Get base URL from environment
 import os
-BASE_URL = "https://ai-faq-finder.preview.emergentagent.com/api"
+BASE_URL = "https://final-response.preview.emergentagent.com/api"
 
 class SupabaseFAQTester:
     def __init__(self):
