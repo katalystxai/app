@@ -143,11 +143,11 @@ backend:
 
   - task: "PUT /api/faq-nodes/:id - Update existing FAQ"
     implemented: true
-    working: "NA"
+    working: false
     file: "/app/app/api/[[...path]]/route.js"
-    stuck_count: 0
+    stuck_count: 1
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
         - working: "NA"
           agent: "testing"
@@ -158,6 +158,9 @@ backend:
         - working: "NA"
           agent: "main"
           comment: "Added is_final_answer toggle support. When marking a node as final answer, automatically unmarks any other final answers in the same conversation chain (from root to all descendants). Only one final answer per chain is allowed."
+        - working: false
+          agent: "testing"
+          comment: "❌ BLOCKED BY SCHEMA ISSUE - Cannot test PUT operations because backend code includes is_final_answer field validation and chain logic that requires the missing database column. All update operations will fail until schema is fixed."
 
   - task: "DELETE /api/faq-nodes/:id - Delete FAQ with children validation"
     implemented: true
