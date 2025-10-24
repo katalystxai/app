@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS faq_nodes (
 CREATE INDEX IF NOT EXISTS idx_faq_nodes_client_id ON faq_nodes(client_id);
 CREATE INDEX IF NOT EXISTS idx_faq_nodes_parent_id ON faq_nodes(parent_id);
 CREATE INDEX IF NOT EXISTS idx_faq_nodes_depth ON faq_nodes(depth);
+CREATE INDEX IF NOT EXISTS idx_faq_nodes_is_final_answer ON faq_nodes(is_final_answer) WHERE is_final_answer = true;
 
 -- Create function to automatically update updated_at timestamp
 CREATE OR REPLACE FUNCTION update_updated_at_column()
