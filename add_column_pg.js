@@ -8,6 +8,10 @@ dotenv.config();
 const dbUrl = process.env.SUPABASE_DB_URL;
 const dbPassword = process.env.SUPABASE_DB_PASSWORD;
 
+console.log('Environment check:');
+console.log('SUPABASE_DB_URL:', dbUrl ? 'Present' : 'Missing');
+console.log('SUPABASE_DB_PASSWORD:', dbPassword ? 'Present' : 'Missing');
+
 if (!dbUrl || !dbPassword) {
   console.error('❌ Missing database credentials');
   console.error('SUPABASE_DB_URL:', dbUrl ? 'Present' : 'Missing');
