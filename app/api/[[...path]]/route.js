@@ -169,7 +169,7 @@ export async function POST(request) {
     // POST /api/faq-nodes - Create new node
     if (path === 'faq-nodes') {
       const body = await request.json();
-      const { client_id, question, answer, parent_id = null, tags = [], metadata = {} } = body;
+      const { client_id, question, answer, parent_id = null, tags = [], metadata = {}, is_final_answer = false } = body;
 
       if (!client_id) {
         return NextResponse.json({ error: 'client_id is required' }, { status: 400 });
@@ -179,12 +179,11 @@ export async function POST(request) {
         return NextResponse.json({ error: 'question is required' }, { status: 400 });
       }
 
-      // Calculate depth
-      let depth = 0;
+      // Validate: Cannot add child to a node marked as final answer
       if (parent_id) {
         const { data: parent } = await supabase
           .from('faq_nodes')
-          .select('depth')
+          .select('depth, is_final_answer')
           .eq('id', parent_id)
           .maybeSingle();
 
@@ -192,7 +191,28 @@ export async function POST(request) {
           return NextResponse.json({ error: 'Parent node not found' }, { status: 404 });
         }
 
-        depth = parent.depth + 1;
+        if (parent.is_final_answer) {
+          return NextResponse.json({ 
+            error: 'Cannot add subquestions to a node marked as final answer',
+            isFinalAnswer: true
+          }, { status: 400 });
+        }
+
+        // Calculate depth
+        var depth = parent.depth + 1;
+      } else {
+        var depth = 0;
+      }
+
+      // If marking as final answer, unmark any existing final answers in the chain
+      if (is_final_answer && parent_id) {
+        const chainIds = await getChainNodeIds(parent_id);
+        if (chainIds.length > 0) {
+          await supabase
+            .from('faq_nodes')
+            .update({ is_final_answer: false })
+            .in('id', chainIds);
+        }
       }
 
       const newNode = {
@@ -204,6 +224,7 @@ export async function POST(request) {
         depth,
         tags: tags || [],
         metadata: metadata || {},
+        is_final_answer: is_final_answer || false,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString()
       };
