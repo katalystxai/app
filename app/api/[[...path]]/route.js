@@ -47,6 +47,43 @@ async function getDescendantIds(nodeId) {
   return descendants;
 }
 
+// Helper function to get all node IDs in the same chain (root to leaves)
+async function getChainNodeIds(nodeId) {
+  const chainIds = [];
+  
+  // Get the node to find its root
+  const { data: currentNode } = await supabase
+    .from('faq_nodes')
+    .select('*')
+    .eq('id', nodeId)
+    .maybeSingle();
+  
+  if (!currentNode) return chainIds;
+  
+  // Find the root of this chain
+  let rootId = nodeId;
+  let parentId = currentNode.parent_id;
+  
+  while (parentId) {
+    rootId = parentId;
+    const { data: parent } = await supabase
+      .from('faq_nodes')
+      .select('parent_id')
+      .eq('id', parentId)
+      .maybeSingle();
+    
+    if (!parent) break;
+    parentId = parent.parent_id;
+  }
+  
+  // Now get all descendants from the root (entire chain)
+  chainIds.push(rootId);
+  const descendants = await getDescendantIds(rootId);
+  chainIds.push(...descendants);
+  
+  return chainIds;
+}
+
 export async function GET(request) {
   try {
     const url = new URL(request.url);
