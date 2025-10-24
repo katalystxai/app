@@ -238,7 +238,11 @@ export default function FAQNodesApp() {
           
           setIsAddDialogOpen(false);
         } else {
-          showError(data.error || 'Failed to create node');
+          if (data.isFinalAnswer) {
+            showError('❌ ' + data.error);
+          } else {
+            showError(data.error || 'Failed to create node');
+          }
         }
       }
     } catch (err) {
